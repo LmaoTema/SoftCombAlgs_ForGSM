@@ -10,7 +10,6 @@ class NonePipeline(BasePipeline):
 
         self.interference_enabled = simulation_params.get("CCI_enabled", False)
         self.interference_power_dbm = simulation_params.get("CCI_power_dbm", -88.0)
-  
         
         if self.interference_enabled:
             self.interferer_interleaver = Interleaver(scheme=simulation_params["channel_type"], is_working=True, CCI_enabled=True)
@@ -51,9 +50,6 @@ class NonePipeline(BasePipeline):
         # Приёмник
         rx_signal, channel_state, _ = self._unwrap_channel_output(rx_output)
 
-        if self.diagnostics_enabled:
-            self.save_diagnostics(tx_signal=tx_signal, interferer_signal=(interferer_signal if self.interference_enabled else None), rx_signal=rx_signal,)
-            
         if self.cci_canceler is not None:
             rx_signal = self.cci_canceler.process(rx_signal) 
             

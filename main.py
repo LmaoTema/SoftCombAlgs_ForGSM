@@ -78,22 +78,6 @@ def main():
     frame_bits = mode_cfg["frame_bits"]
         
     pipeline = build_pipeline(processing_mode, channel_type, mode_cfg)
-    
-    pipeline.enable_diagnostics(True)
-
-    # Один тестовый кадр
-    bits = np.random.randint(0, 2, frame_bits)
-    result = pipeline.process(bits)
-
-    diagnostics = pipeline.get_last_diagnostics()
-
-    save_iq_csv(diagnostics["tx_signal"], "diagnostics/useful_signal.csv")
-
-    save_iq_csv(diagnostics["interferer_signal"], "diagnostics/interferer_signal.csv")
-
-    save_iq_csv(diagnostics["rx_signal"], "diagnostics/received_signal.csv")
-
-    pipeline.enable_diagnostics(False)
 
     if processing_mode == "half":
         rssi_points = (pipeline.soft_llr_generator.rssi_db)

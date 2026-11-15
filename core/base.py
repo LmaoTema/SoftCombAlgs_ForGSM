@@ -54,30 +54,9 @@ class BasePipeline:
         self.x_value = x_value
 
 
-    def enable_diagnostics(self, enabled=True):
-        self.diagnostics_enabled = enabled
-
-        if not enabled:
-            self.last_diagnostics = {}
 
 
-    def save_diagnostics(self, **signals):
 
-        if not self.diagnostics_enabled:
-            return
-
-        self.last_diagnostics = {
-            name: (
-                value.copy()
-                if isinstance(value, np.ndarray)
-                else value
-            )
-            for name, value in signals.items()
-        }
-
-
-    def get_last_diagnostics(self):
-        return self.last_diagnostics
     def _unwrap_channel_output(self, rx_signal):
 
         if isinstance(rx_signal, ChannelOutput):
