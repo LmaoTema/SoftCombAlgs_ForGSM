@@ -65,15 +65,23 @@ class ChannelChain:
         return "unknown"
 
     @staticmethod
-    def _normalize_signal_to_unit_power(signal):
+    def _normalize_signal_to_unit_power(signal, reference_power_watt=None):
         signal = np.asarray(signal, dtype = np.complex128)
+        
         measured_power_watt = float(np.mean(np.abs(signal) ** 2)) if len(signal) else 0.0
+        if reference_power_watt is None:
+            normalization_power_watt = measured_power_watt
+        else:
+            normalization_power_watt = float(reference_power_watt)
+        
         if measured_power_watt <= 0:
             return signal, measured_power_watt, 1.0, measured_power_watt
-
-        normalization_gain = 1.0 / np.sqrt(measured_power_watt)
+        
+        normalization_gain = 1.0 / np.sqrt(normalization_power_watt)
         normalized_signal = signal * normalization_gain
+        
         normalized_power_watt = float(np.mean(np.abs(normalized_signal) ** 2)) if len(normalized_signal) else 0.0
+        
         return normalized_signal, measured_power_watt, normalization_gain, normalized_power_watt
 
     def process(self, x, *, signal_power_dbm = None, axis_metric = "dbm"):
@@ -120,7 +128,8 @@ class ChannelChain:
         pre_small_scale_reference_power_dbm = self.noise_channel.watt_to_dbm(pre_small_scale_reference_power_watt)
         post_fading_power_dbm = self.noise_channel.watt_to_dbm(post_fading_power_watt)
 
-        y_physical, noise_power_watt = self.noise_channel.process(y)
+        useful_power_before_noise_watt = float(np.mean(np.abs(y) ** 2)) if y.size else 0.0
+        y_physical, noise_power_watt = self.noise_channel.process(y) # Добавляем AWGN
         post_awgn_power_watt = float(np.mean(np.abs(y_physical) ** 2)) if len(y_physical) else 0.0
         post_awgn_physical_power_dbm = self.noise_channel.watt_to_dbm(post_awgn_power_watt)
         noise_power_dbm = self.noise_channel.watt_to_dbm(noise_power_watt)
@@ -141,7 +150,9 @@ class ChannelChain:
         if self.outage_threshold_db is not None and average_channel_power is not None and average_channel_power > 0:
             outage = self.noise_channel.linear_to_db(average_channel_power) < float(self.outage_threshold_db)
 
-        y_normalized, measured_output_power_watt, normalization_gain, normalized_signal_power_watt = self._normalize_signal_to_unit_power(y_physical)
+        (y_normalized, measured_output_power_watt, normalization_gain, normalized_signal_power_watt) = self._normalize_signal_to_unit_power(y_physical,reference_power_watt=useful_power_before_noise_watt)
+
+        
         measured_output_power_dbm = self.noise_channel.watt_to_dbm(measured_output_power_watt)
         channel_model_name = self._channel_model_name()
         noise_metadata = self.noise_channel.noise_metadata()
@@ -293,15 +304,10 @@ class ChannelBlock(Block):
             noise_channel = self.noise_channel,
             large_scale_channel = self.large_scale_channel,
             samples_per_symbol = self.samples_per_symbol,
-            outage_threshold_db = channel_params.get("outage_threshold_db", None),
-        )
-    def process_with_interference(
-        self,
-        useful_signal,
-        interferer_signal,
-        interferer_channel,
-        interferer_power_dbm
-    ):
+            outage_threshold_db = channel_params.get("outage_threshold_db", None))
+        
+    def process_with_interference(self,
+        useful_signal, interferer_signal, interferer_channel, interferer_power_dbm):
         
         useful_signal = np.asarray(useful_signal, dtype=np.complex128)
         interferer_signal = np.asarray(interferer_signal, dtype=np.complex128)
@@ -316,23 +322,14 @@ class ChannelBlock(Block):
                 average_channel_power=1.0,
                 metadata={"channel_model": "bypass"}
             )
-            return ChannelOutput(
-                signal=useful_signal + interferer_signal,
-                channel_state=state
-            )
+            return ChannelOutput(signal=useful_signal + interferer_signal, channel_state=state)
 
         # Устанавливаем физические мощности сигналов
-        useful, useful_target_watt, _, _ = self.large_scale_channel.process(
-            useful_signal,
-            self.signal_power
-        )
+        useful, useful_target_watt, _, _ = self.large_scale_channel.process(useful_signal, self.signal_power)
 
         interferer, interferer_target_watt, _, _ = (
             interferer_channel.large_scale_channel.process(
-                interferer_signal,
-                interferer_power_dbm
-            )
-        )
+                interferer_signal, interferer_power_dbm))
         
         if self.fading_channel is not None:
             useful, useful_state = self.fading_channel.process_with_state(
@@ -343,24 +340,18 @@ class ChannelBlock(Block):
             useful_state = self.chain._default_state(useful)
 
         if interferer_channel.fading_channel is not None:
-            interferer, interferer_state = (
-                interferer_channel.fading_channel.process_with_state(
-                    interferer,
-                    samples_per_symbol=interferer_channel.samples_per_symbol
-                )
-            )
+            interferer, interferer_state = (interferer_channel.fading_channel.process_with_state(
+                    interferer, samples_per_symbol=interferer_channel.samples_per_symbol))
         else:
             interferer_state = interferer_channel.chain._default_state(interferer)
 
         useful_power_watt = float(np.mean(np.abs(useful) ** 2))
         interferer_power_watt = float(np.mean(np.abs(interferer) ** 2))
-
+        
         # Суммируем сигналы и добавляем общий шум приёмника
         combined_signal = useful + interferer
 
-        rx_signal, noise_power_watt = self.noise_channel.process(
-            combined_signal
-        )
+        rx_signal, noise_power_watt = self.noise_channel.process(combined_signal)
 
         output_power_watt = float(np.mean(np.abs(rx_signal) ** 2))
 
@@ -368,14 +359,10 @@ class ChannelBlock(Block):
         interference_plus_noise = interferer_power_watt + noise_power_watt
 
         snr_db = self.noise_channel.compute_snr_db(
-            useful_power_watt,
-            interference_plus_noise
-        )
+            useful_power_watt, interference_plus_noise)
 
         reference_snr_db = self.noise_channel.compute_snr_db(
-            useful_target_watt,
-            interference_plus_noise
-        )
+            useful_target_watt,interference_plus_noise)
 
         ebn0_db = self.noise_channel.compute_ebn0_db(snr_db)
         reference_ebn0_db = self.noise_channel.compute_ebn0_db(reference_snr_db)
@@ -384,9 +371,8 @@ class ChannelBlock(Block):
         useful_power_dbm = self.noise_channel.watt_to_dbm(useful_power_watt)
         interferer_power_dbm = self.noise_channel.watt_to_dbm(interferer_power_watt)
 
-        normalized_signal, measured_output_power, normalization_gain, normalized_power = (
-            self.chain._normalize_signal_to_unit_power(rx_signal)
-        )
+        (normalized_signal, measured_output_power, normalization_gain, normalized_power) = self.chain._normalize_signal_to_unit_power(
+        rx_signal, reference_power_watt=useful_power_watt)
 
         output_power_dbm = self.noise_channel.watt_to_dbm(
             measured_output_power
@@ -404,15 +390,12 @@ class ChannelBlock(Block):
             "sinr_db": snr_db,
         })
 
-        resolved_axis_metric = self.noise_channel.normalize_axis_metric(
-            self.axis_metric
-        )
+        resolved_axis_metric = self.noise_channel.normalize_axis_metric(self.axis_metric)
 
         axis_value = {
             "dbm": self.noise_channel.watt_to_dbm(useful_target_watt),
             "snr_db": reference_snr_db,
-            "ebn0_db": reference_ebn0_db,
-        }[resolved_axis_metric]
+            "ebn0_db": reference_ebn0_db}[resolved_axis_metric]
 
         noise_metadata = self.noise_channel.noise_metadata()
 

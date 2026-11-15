@@ -10,7 +10,7 @@ from transmitter.channel_coder.coder_manager import ChannelCoder
 from transmitter.interleaver.inter_manager import Interleaver
 from transmitter.modulator import Modulation
 from receiver.detector.det_manager import Detector
-
+from signal_export import save_iq_csv
 from channel.channel_manager import ChannelBlock
 
 # from receiver.estimator import ChannelEstimate
@@ -21,6 +21,7 @@ from receiver.decoder.dec_manager import ChannelDecoder
 from receiver.deinterleaver.deinter_manager import Deinterleaver
 from receiver.softcomb.softgen import SoftGenerator
 from receiver.softcomb.comb_manager import CombManager
+from receiver.cci_canceler.cci_manager import CCIManager
 
 from drawber.berruler import BERRuler
 from drawber.berruler_half import HalfBERRuler
@@ -44,6 +45,8 @@ def build_pipeline(mode, channel_type, mode_cfg):
 
     equalizer = Equalizer(equalizer_params, modulation_params, is_working=block_params["equalizer"]["is_working"])
 
+    cci_canceler  = CCIManager(algorithm=simulation_params.get("CCI_algorithm", "none"), modulation=modulator, detector=detector, is_working=simulation_params.get("CCI_enabled", False))
+                             
     soft_llr_generator = SoftGenerator(simulation_params["channel_type"], simulation_params["channel_model"], profile=channel_params.get("profile", "TU"), is_working=True)
 
     delta = simulation_params.get("power_delta_db", 0.0)
@@ -53,21 +56,15 @@ def build_pipeline(mode, channel_type, mode_cfg):
     else:
         combiner = CombManager(method=combining_method)
     
-    channel1 = ChannelBlock(
-        channel_model = simulation_params["channel_model"], 
-        profile = channel_params.get("profile", "TU"),
-        is_working = block_params["channel"]["is_working"], power_offset_db = 0.0,
-    )
+    channel1 = ChannelBlock(channel_model = simulation_params["channel_model"], profile = channel_params.get("profile", "TU"),
+        is_working = block_params["channel"]["is_working"], power_offset_db = 0.0,)
     
-    channel2 = ChannelBlock(
-        channel_model = simulation_params["channel_model"], 
-        profile = channel_params.get("profile", "TU"),
-        is_working = block_params["channel"]["is_working"], power_offset_db = delta,
-    )
+    channel2 = ChannelBlock(channel_model = simulation_params["channel_model"], profile = channel_params.get("profile", "TU"),
+        is_working = block_params["channel"]["is_working"], power_offset_db = delta,)
 
     return create_pipeline(mode=mode,encoder=encoder, interleaver=interleaver,modulator=modulator,
         channel1 = channel1, channel2 = channel2, estimator=estimator, matched_filter=matched_filter, equalizer=equalizer,
-        detector=detector, deinterleaver=deinterleaver, decoder=decoder, soft_llr_generator=soft_llr_generator, combiner=combiner)
+        detector=detector, deinterleaver=deinterleaver, decoder=decoder, soft_llr_generator=soft_llr_generator, combiner=combiner, cci_canceler=cci_canceler)
 
 def main():
 
@@ -81,6 +78,22 @@ def main():
     frame_bits = mode_cfg["frame_bits"]
         
     pipeline = build_pipeline(processing_mode, channel_type, mode_cfg)
+    
+    pipeline.enable_diagnostics(True)
+
+    # Один тестовый кадр
+    bits = np.random.randint(0, 2, frame_bits)
+    result = pipeline.process(bits)
+
+    diagnostics = pipeline.get_last_diagnostics()
+
+    save_iq_csv(diagnostics["tx_signal"], "diagnostics/useful_signal.csv")
+
+    save_iq_csv(diagnostics["interferer_signal"], "diagnostics/interferer_signal.csv")
+
+    save_iq_csv(diagnostics["rx_signal"], "diagnostics/received_signal.csv")
+
+    pipeline.enable_diagnostics(False)
 
     if processing_mode == "half":
         rssi_points = (pipeline.soft_llr_generator.rssi_db)
@@ -115,11 +128,7 @@ def main():
     save_ber_results(res_coded, res_uncoded, simulation_params)
     # plot_ber(res_coded["x"], res_coded["results"], uncoded_results=res_uncoded["results"], channel_type=channel_type, axis_metric=axis_metric,)
 
-    return (
-        res_coded["x"],
-        res_coded["results"],
-        res_uncoded["results"]
-    )
+    return (res_coded["x"], res_coded["results"], res_uncoded["results"])
 
 if __name__ == "__main__":
     main()

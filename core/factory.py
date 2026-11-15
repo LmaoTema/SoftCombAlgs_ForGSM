@@ -19,7 +19,8 @@ def create_pipeline(
     deinterleaver,
     decoder,
     soft_llr_generator,
-    combiner
+    combiner,
+    cci_canceler=None
 ):
 
     common_args = dict(
@@ -35,7 +36,8 @@ def create_pipeline(
         deinterleaver=deinterleaver,
         decoder=decoder,
         soft_llr_generator=soft_llr_generator,
-        combiner=combiner
+        combiner=combiner,
+        cci_canceler = cci_canceler
     )
 
     if mode == ProcessingMode.NONE:

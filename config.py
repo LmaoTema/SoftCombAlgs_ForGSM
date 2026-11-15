@@ -3,14 +3,15 @@ from transmitter.channel_coder.utils import MSC_PARAMS
 
 simulation_params = {
     "channel_type":     "CS1",
-    "channel_model":    "awgn",                 # "awgn" / "rayleigh_single" / "rayleigh_multipath"
+    "channel_model":    "rayleigh_multipath",                 # "awgn" / "rayleigh_single" / "rayleigh_multipath"
     "channel_profile":  "TU",                   # TU / RA / HT
     "estimator_method": "training",             # "analytical" / "training"/ "composite_derot"
     "x_axis_metric":    "dbm",                  # "dbm" / "snr_db" / "ebn0_db"
-    "file_name":        "Test",
+    "file_name":        "raytest",
     
-    "CCI_enabled":      False,
+    "CCI_enabled":      True,
     "CCI_power_dbm":    -88.0,
+    "CCI_algorithm":    "SIC", 
 }
 
 block_params = {
@@ -18,7 +19,7 @@ block_params = {
     "interleaver":    {"is_working": True},
     "modulation":     {"is_working": True},
     "channel":        {"is_working": True},
-    "matched_filter": {"is_working": True},
+    "matched_filter": {"is_working": False},
     "equalizer":      {"is_working": False},
 }
 
@@ -27,7 +28,7 @@ BER = {
     "prx_dbm_init_step": 1.0,
     "prx_dbm_min_step": 1.0,
     "prx_dbm_max_step": 1.0,
-    "prx_dbm_max": -100.0,
+    "prx_dbm_max": -103.0,
 
     "min_BER": 1e-3,
     "min_FER": 1,

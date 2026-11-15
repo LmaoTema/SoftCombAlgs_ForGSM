@@ -1,5 +1,5 @@
 from channel.types import ChannelOutput
-
+import numpy as np
 
 class BasePipeline:
 
@@ -17,7 +17,8 @@ class BasePipeline:
         deinterleaver,
         decoder,
         soft_llr_generator,
-        combiner
+        combiner,
+        cci_canceler = None
     ):
         self.encoder = encoder
         self.interleaver = interleaver
@@ -35,6 +36,10 @@ class BasePipeline:
 
         self.soft_llr_generator = soft_llr_generator
         self.combiner = combiner
+        self.cci_canceler = cci_canceler
+        
+        self.diagnostics_enabled = False
+        self.last_diagnostics = {}
 
     def process(self, bits):
 
@@ -48,6 +53,31 @@ class BasePipeline:
 
         self.x_value = x_value
 
+
+    def enable_diagnostics(self, enabled=True):
+        self.diagnostics_enabled = enabled
+
+        if not enabled:
+            self.last_diagnostics = {}
+
+
+    def save_diagnostics(self, **signals):
+
+        if not self.diagnostics_enabled:
+            return
+
+        self.last_diagnostics = {
+            name: (
+                value.copy()
+                if isinstance(value, np.ndarray)
+                else value
+            )
+            for name, value in signals.items()
+        }
+
+
+    def get_last_diagnostics(self):
+        return self.last_diagnostics
     def _unwrap_channel_output(self, rx_signal):
 
         if isinstance(rx_signal, ChannelOutput):
