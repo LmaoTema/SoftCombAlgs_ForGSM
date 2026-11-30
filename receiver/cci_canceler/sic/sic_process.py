@@ -1,19 +1,7 @@
-from dataclasses import dataclass
 from typing import Any, Callable, Optional, Tuple
 import numpy as np
 from receiver.cci_canceler.sic.sic_estimator import BlindChannelEstimator
 from receiver.cci_canceler.sic.sic_estimator import ls_channel
-
-@dataclass
-class SICResult:
-    residual: np.ndarray
-    estimated_channel: Any
-    interferer_bits: np.ndarray
-    remodulated_signal: np.ndarray
-    reconstructed_interference: np.ndarray
-    fitted_gain: complex
-
-
 
 class GMSKRemodulatorAdapter:
     ACTIVE_BITS = 148
@@ -107,7 +95,7 @@ class SICProcessor:
 
         return np.asarray(refined_channels)
 
-    def process(self, rx_signal: np.ndarray) -> SICResult:
+    def process(self, rx_signal: np.ndarray):
 
         rx_signal = np.asarray(rx_signal, dtype=np.complex128).reshape(-1)
 
@@ -153,11 +141,4 @@ class SICProcessor:
         # 6 Вычитание ремодуляция интерферирующего
         residual = rx_signal - reconstructed
 
-        return SICResult(
-            residual=residual,
-            estimated_channel=channel_estimate,
-            interferer_bits=interferer_bits,
-            remodulated_signal=remodulated,
-            reconstructed_interference=reconstructed,
-            fitted_gain=gain,
-        )
+        return residual

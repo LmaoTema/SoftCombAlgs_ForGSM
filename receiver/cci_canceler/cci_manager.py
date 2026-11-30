@@ -36,4 +36,4 @@ class CCIManager(Block):
 
         result = self.cci_algorithm.process(rx_signal)
 
-        return result.residual
+        return result

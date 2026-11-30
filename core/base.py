@@ -53,10 +53,6 @@ class BasePipeline:
 
         self.x_value = x_value
 
-
-
-
-
     def _unwrap_channel_output(self, rx_signal):
 
         if isinstance(rx_signal, ChannelOutput):
