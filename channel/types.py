@@ -35,7 +35,8 @@ class ChannelOutput:
     measured_output_power_watt: float | None = None # какая мощность получилась уже после AWGN
     measured_output_power_dbm: float | None = None  #
     normalized_signal_power_watt: float | None = None   # какая мощность у финального выхода после unit normalization
-    normalization_gain: float | None = None             # на какой коэффициент был умножен сигнал при финальной нормировке
+    normalization_gain: float | None = None  # на какой коэффициент был умножен сигнал при финальной нормировке
+    ci_db: float | None = None 
     snr_db: float | None = None     
     ebn0_db: float | None = None    
     carrier_to_noise_db: float | None = None    

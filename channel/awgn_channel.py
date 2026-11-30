@@ -10,7 +10,7 @@ class _PowerMath():
         bandwidth = 200e3,
         physical_channel_bandwidth = None,
         noise_bandwidth_mode = "sample_rate",
-        noise_figure = 7.0,
+        noise_figure = 5.0,
         sample_rate = 1.0,
         samples_per_symbol = 1.0,
         bits_per_symbol = 1.0,
@@ -116,7 +116,7 @@ class _PowerMath():
     # Вычисление carrier-to-noise в dB как разность dBm
     def compute_cn_db(self, signal_power_dbm, noise_power_dbm):
         return float(signal_power_dbm) - float(noise_power_dbm)
-
+            
     # Использует связь между SNR и `Eb/N0`: Eb/N0[dB] = SNR[dB] + 10lg(B/Rb)
     def compute_ebn0_db(self, snr_db):
         bit_rate_hz = self._validate_positive(self.bit_rate_hz(), "bit_rate_hz")
@@ -193,6 +193,7 @@ class AWGNChannel(_PowerMath):
             "power_dbm": "dbm",
             "signal_power_dbm": "dbm",
             "prx": "dbm",
+            "ci_db": "ci_db",
             "db": "snr_db",
             "snr": "snr_db",
             "snr_db": "snr_db",

@@ -305,9 +305,9 @@ class ChannelBlock(Block):
             large_scale_channel = self.large_scale_channel,
             samples_per_symbol = self.samples_per_symbol,
             outage_threshold_db = channel_params.get("outage_threshold_db", None))
-        
-    def process_with_interference(self,
-        useful_signal, interferer_signal, interferer_channel, interferer_power_dbm):
+    
+    
+    def process_with_interference(self,useful_signal, interferer_signal, interferer_channel, interferer_power_dbm):
         
         useful_signal = np.asarray(useful_signal, dtype=np.complex128)
         interferer_signal = np.asarray(interferer_signal, dtype=np.complex128)
@@ -320,22 +320,18 @@ class ChannelBlock(Block):
                 kind="bypass",
                 impulse_response=np.array([1.0 + 0.0j]),
                 average_channel_power=1.0,
-                metadata={"channel_model": "bypass"}
-            )
+                metadata={"channel_model": "bypass"})
             return ChannelOutput(signal=useful_signal + interferer_signal, channel_state=state)
 
         # Устанавливаем физические мощности сигналов
         useful, useful_target_watt, _, _ = self.large_scale_channel.process(useful_signal, self.signal_power)
 
-        interferer, interferer_target_watt, _, _ = (
-            interferer_channel.large_scale_channel.process(
+        interferer, interferer_target_watt, _, _ = (interferer_channel.large_scale_channel.process(
                 interferer_signal, interferer_power_dbm))
         
         if self.fading_channel is not None:
-            useful, useful_state = self.fading_channel.process_with_state(
-                useful,
-                samples_per_symbol=self.samples_per_symbol
-            )
+            useful, useful_state = self.fading_channel.process_with_state(useful,
+                samples_per_symbol=self.samples_per_symbol)
         else:
             useful_state = self.chain._default_state(useful)
 
@@ -348,6 +344,7 @@ class ChannelBlock(Block):
         useful_power_watt = float(np.mean(np.abs(useful) ** 2))
         interferer_power_watt = float(np.mean(np.abs(interferer) ** 2))
         
+        ci_db  = 10 * np.log10(useful_power_watt / interferer_power_watt)
         # Суммируем сигналы и добавляем общий шум приёмника
         combined_signal = useful + interferer
 
@@ -357,12 +354,10 @@ class ChannelBlock(Block):
 
         # Рассчитываем SINR и Eb/N0 полезного сигнала
         interference_plus_noise = interferer_power_watt + noise_power_watt
+               
+        snr_db = self.noise_channel.compute_snr_db(useful_power_watt, interference_plus_noise)
 
-        snr_db = self.noise_channel.compute_snr_db(
-            useful_power_watt, interference_plus_noise)
-
-        reference_snr_db = self.noise_channel.compute_snr_db(
-            useful_target_watt,interference_plus_noise)
+        reference_snr_db = self.noise_channel.compute_snr_db(useful_target_watt, interference_plus_noise)
 
         ebn0_db = self.noise_channel.compute_ebn0_db(snr_db)
         reference_ebn0_db = self.noise_channel.compute_ebn0_db(reference_snr_db)
@@ -374,9 +369,7 @@ class ChannelBlock(Block):
         (normalized_signal, measured_output_power, normalization_gain, normalized_power) = self.chain._normalize_signal_to_unit_power(
         rx_signal, reference_power_watt=useful_power_watt)
 
-        output_power_dbm = self.noise_channel.watt_to_dbm(
-            measured_output_power
-        )
+        output_power_dbm = self.noise_channel.watt_to_dbm(measured_output_power)
 
         useful_state.symbol_energy = measured_output_power * self.samples_per_symbol
         useful_state.average_sample_power = measured_output_power
@@ -388,6 +381,7 @@ class ChannelBlock(Block):
             "useful_power_dbm": useful_power_dbm,
             "noise_power_dbm": noise_power_dbm,
             "sinr_db": snr_db,
+            "carrier_to_interferer_db": ci_db
         })
 
         resolved_axis_metric = self.noise_channel.normalize_axis_metric(self.axis_metric)
@@ -395,8 +389,9 @@ class ChannelBlock(Block):
         axis_value = {
             "dbm": self.noise_channel.watt_to_dbm(useful_target_watt),
             "snr_db": reference_snr_db,
-            "ebn0_db": reference_ebn0_db}[resolved_axis_metric]
-
+            "ebn0_db": reference_ebn0_db,
+            "ci_db" :ci_db} [resolved_axis_metric]
+ 
         noise_metadata = self.noise_channel.noise_metadata()
 
         return ChannelOutput(
@@ -418,7 +413,8 @@ class ChannelBlock(Block):
 
             normalized_signal_power_watt=normalized_power,
             normalization_gain=normalization_gain,
-
+            
+            ci_db=ci_db,
             snr_db=snr_db,
             ebn0_db=ebn0_db,
             carrier_to_noise_db=snr_db,
@@ -556,8 +552,8 @@ class ChannelBlock(Block):
                 doppler_spectrum = params["doppler_spectrum"],
                 n_sinusoids = params["n_sinusoids"],
                 clarke_backend = params["clarke_backend"],
-                seed = params["seed"],
-            )
+                seed = params["seed"])
+            
 
         if channel_model == "rayleigh_multipath":
             return RayleighMultipathChannel(
@@ -568,8 +564,8 @@ class ChannelBlock(Block):
                 n_sinusoids = params["n_sinusoids"],
                 clarke_backend = params["clarke_backend"],
                 seed = params["seed"],
-                doppler_spectrum_override = params["doppler_spectrum_override"],
-            )
+                doppler_spectrum_override = params["doppler_spectrum_override"])
+           
 
         raise ValueError(f"Unknown channel model: {channel_model}")
 
@@ -581,9 +577,5 @@ class ChannelBlock(Block):
         self.noise_channel.signal_power = value
 
     def _process(self, tx_signal):
-        self.last_output = self.chain.process(
-            tx_signal,
-            signal_power_dbm = self.signal_power,
-            axis_metric = self.axis_metric,
-        )
+        self.last_output = self.chain.process(tx_signal, signal_power_dbm = self.signal_power, axis_metric = self.axis_metric)
         return self.last_output

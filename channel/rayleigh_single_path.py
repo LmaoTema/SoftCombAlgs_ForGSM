@@ -37,6 +37,7 @@ class DopplerFader:
     def reset(self):
         self._sample_index = 0
         self._clarke_buffer = np.zeros(0, dtype=np.complex128)
+        self.rng = np.random.default_rng(141)
         self._init_process()
 
     def advance(self, n):

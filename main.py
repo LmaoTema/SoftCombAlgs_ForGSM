@@ -1,7 +1,4 @@
 import numpy as np
-import cProfile
-import pstats
-
 from core.factory import create_pipeline
 
 from config import (simulation_params, channel_params, mode_params, BER, block_params, modulation_params, equalizer_params)
@@ -10,7 +7,6 @@ from transmitter.channel_coder.coder_manager import ChannelCoder
 from transmitter.interleaver.inter_manager import Interleaver
 from transmitter.modulator import Modulation
 from receiver.detector.det_manager import Detector
-from signal_export import save_iq_csv
 from channel.channel_manager import ChannelBlock
 
 # from receiver.estimator import ChannelEstimate
@@ -86,10 +82,14 @@ def main():
     else:
         ber_ruler = BERRuler(**BER, channel_type=channel_type, axis_metric=axis_metric)
         ber_ruler_uncoded = BERRuler(**BER, channel_type=channel_type, axis_metric=axis_metric, enable_log=False)
+
+    np.random.seed(239) # начальный сброс всех генераторов случайных чисел
     
     while not ber_ruler.isStop:
-
-        x_value = ber_ruler.current_x
+        
+        np.random.seed(239) # сброс в одно и то же состояние перед каждой новой точкой
+        
+        x_value = ber_ruler.current_x   
 
         pipeline.prepare_point(x_value, ber_ruler)
 
