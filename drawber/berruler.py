@@ -59,7 +59,9 @@ class BERRuler:
         self.MaxNumTrFrames = max_NumTrFrames
         self.MaxBERRate = max_BERRate
         self.MinBERRate = min_BERRate
-
+        
+        
+        self.NumTrFrames = 0
         self.enable_log = enable_log
         self.log_language = log_language
         self.channel_type = channel_type
@@ -88,6 +90,7 @@ class BERRuler:
             "measured_signal_power_dbm": [],
             "noise_power_dbm": [],
             "noise_variance_per_sample": [],
+            "ci_db": [],
             "snr_db": [],
             "ebn0_db": [],
             "carrier_to_noise_db": [],
@@ -101,13 +104,14 @@ class BERRuler:
             "measured_signal_power_dbm": [],
             "noise_power_dbm": [],
             "noise_variance_per_sample": [],
+            "ci_db": [],
             "snr_db": [],
             "ebn0_db": [],
             "carrier_to_noise_db": [],
             "symbol_rate_hz": [],
             "bit_rate_hz": [],
             "outage": [],
-            "axis_values": [],
+            "axis_values": []
         }
         
         self.isStop = False
@@ -121,11 +125,12 @@ class BERRuler:
             "power_dbm": "dbm",
             "signal_power_dbm": "dbm",
             "prx": "dbm",
+            "ci_db": "ci_db",
             "db": "snr_db",
             "snr": "snr_db",
             "snr_db": "snr_db",
             "ebn0": "ebn0_db",
-            "ebn0_db": "ebn0_db",
+            "ebn0_db": "ebn0_db"
         }
         return aliases.get(normalized, "dbm")
 
@@ -159,6 +164,9 @@ class BERRuler:
         return self.prx_dbm
 
     def update_frame(self, tx_bits, rx_bits, channel_output = None):
+        
+        self.NumTrFrames += 1
+        
         tx_blocks = self._slice_blocks(tx_bits)
         rx_blocks = self._slice_blocks(rx_bits)
 
@@ -186,6 +194,8 @@ class BERRuler:
             self._channel_metric_accumulator["noise_power_dbm"].append(channel_output.noise_power_dbm)
         if getattr(channel_output, "noise_variance_per_sample", None) is not None:
             self._channel_metric_accumulator["noise_variance_per_sample"].append(channel_output.noise_variance_per_sample)
+        if getattr(channel_output, "ci_db", None) is not None:
+            self._channel_metric_accumulator["ci_db"].append(channel_output.ci_db)
         if getattr(channel_output, "snr_db", None) is not None:
             self._channel_metric_accumulator["snr_db"].append(channel_output.snr_db)
         if getattr(channel_output, "ebn0_db", None) is not None:
@@ -204,20 +214,14 @@ class BERRuler:
                 self._channel_metric_accumulator["axis_values"].append(float(axis_value))
             
     def is_point_finished(self):
-        total_tr_bits = sum(s["NumTrBits"] for s in self.stats.values())
-        total_er_bits = sum(s["NumErBits"] for s in self.stats.values())
-        total_tr_frames = sum(s["NumTrFrames"] for s in self.stats.values())
-        total_er_frames = sum(s["NumErFrames"] for s in self.stats.values())
 
-        enough_statistics = (
-            total_er_bits >= self.MinNumErBits
-            and total_er_frames >= self.MinNumErFrames
-            and total_tr_frames >= self.MinNumTrFrames
-        )
-        complexity_exceeded = (
-            total_tr_bits >= self.MaxNumTrBits
-            or total_tr_frames >= self.MaxNumTrFrames
-        )
+        enough_statistics = all(stat["NumErBits"] >= self.MinNumErBits
+            and stat["NumErFrames"] >= self.MinNumErFrames
+            and stat["NumTrFrames"] >= self.MinNumTrFrames
+            for stat in self.stats.values())
+
+        complexity_exceeded = (self.stats["full"]["NumTrBits"] >= self.MaxNumTrBits or self.NumTrFrames >= self.MaxNumTrFrames)
+
         return enough_statistics or complexity_exceeded
     
     def _append_channel_metric(self, key, default = None):
@@ -235,10 +239,12 @@ class BERRuler:
 
     def _current_axis_label(self, x_value):
         if self.axis_metric == "dbm":
-            return f"P_rx={x_value:.2f} dBm"
+            return f"P_rx = {x_value:.2f} dBm"
+        if self.axis_metric == "ci_db":
+            return f"C/I = {x_value:.2f} dB"
         if self.axis_metric == "ebn0_db":
-            return f"Eb/N0={x_value:.2f} dB"
-        return f"SNR={x_value:.2f} dB"
+            return f"Eb/N0 = {x_value:.2f} dB"
+        return f"SNR = {x_value:.2f} dB"
 
     def finalize_point(self):
         axis_values = self._channel_metric_accumulator["axis_values"]
@@ -268,13 +274,14 @@ class BERRuler:
             if self.enable_log:
                 ber_label = f"{ber:.3e}" if np.isfinite(ber) else "not-observed"
                 fer_label = f"{fer:.3e}" if np.isfinite(fer) else "not-observed"
-                print(f"{ts} | {x_label} | {name} BER={ber_label} | FER={fer_label} | Frames={stat['NumTrFrames']}")
+                print(f"{ts} | {x_label} | {name} BER = {ber_label} | FER = {fer_label} | Frames = {stat['NumTrFrames']}")
         
         self._append_channel_metric("average_channel_power", default = None)
         self._append_channel_metric("applied_signal_power_dbm", default = None)
         self._append_channel_metric("measured_signal_power_dbm", default = None)
         self._append_channel_metric("noise_power_dbm", default = None)
         self._append_channel_metric("noise_variance_per_sample", default = None)
+        self._append_channel_metric("ci_db", default = None)
         self._append_channel_metric("snr_db", default = None)
         self._append_channel_metric("ebn0_db", default = None)
         self._append_channel_metric("carrier_to_noise_db", default = None)
@@ -282,9 +289,13 @@ class BERRuler:
         self._append_channel_metric("bit_rate_hz", default = None)
         self._append_channel_metric("outage", default = 0.0)
         
-        main_ber = list(self.results.values())[0]["BER"][-1]
-        if self.stop_by_min_BER and np.isfinite(main_ber) and main_ber < self.MinBER:
-            self.isStop = True
+        if self.stop_by_min_BER:
+            ber_threshold_reached = any(np.isfinite(self.results[name]["BER"][-1])
+                                        
+                and self.results[name]["BER"][-1] < self.MinBER for name in self.results)
+            
+            if ber_threshold_reached:
+                self.isStop = True
 
         if all_blocks_error_free:
             self.isStop = True
@@ -320,14 +331,14 @@ class BERRuler:
         max_step = self.prx_dbm_max_step
             
         if rate > self.MaxBERRate:
-            dec = (
-                0.5 if rate / self.MaxBERRate < 4 else
+            dec = (0.5 if rate / self.MaxBERRate < 4 else
                 0.25 if rate / self.MaxBERRate < 16 else 
-                0.125 if rate / self.MaxBERRate < 64 else 
-                 0.0625
-            )
+                0.125 if rate / self.MaxBERRate < 64 else 0.0625)
+            
             step = max(step * dec, min_step)
+            
         elif rate < self.MinBERRate:
+            
             step = min(step * 2, max_step)
 
         self.prx_dbm_step = step
@@ -338,12 +349,16 @@ class BERRuler:
         if self.prx_dbm > self.prx_dbm_max:
             self.isStop = True
 
-    def reset(self):
+    def reset(self):    
+        
+        self.NumTrFrames = 0
+        
         for stat in self.stats.values():
             stat["NumTrBits"] = 0
             stat["NumErBits"] = 0
             stat["NumTrFrames"] = 0
             stat["NumErFrames"] = 0
+            
         for key in self._channel_metric_accumulator:
             self._channel_metric_accumulator[key] = []
     
