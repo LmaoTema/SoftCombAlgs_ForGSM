@@ -245,6 +245,28 @@ class BERRuler:
         if self.axis_metric == "ebn0_db":
             return f"Eb/N0 = {x_value:.2f} dB"
         return f"SNR = {x_value:.2f} dB"
+    
+    def merge_stats(self, worker_stats):
+        for name, worker_stat in worker_stats.items():
+
+            if name not in self.stats:
+                raise KeyError(f"Unknown BER block from worker: {name}")
+
+            for key in (
+                "NumTrBits",
+                "NumErBits",
+                "NumTrFrames",
+                "NumErFrames",
+            ):
+                self.stats[name][key] += int(worker_stat[key])
+
+        self.NumTrFrames = self.stats.get("full", next(iter(self.stats.values())))["NumTrFrames"]
+
+    def merge_channel_accumulator(self, worker_accumulator):
+        for key, values in worker_accumulator.items():
+
+            if key in self._channel_metric_accumulator:
+                self._channel_metric_accumulator[key].extend(values)
 
     def finalize_point(self):
         axis_values = self._channel_metric_accumulator["axis_values"]

@@ -2,16 +2,19 @@ import numpy as np
 from transmitter.channel_coder.utils import MSC_PARAMS
 
 simulation_params = {
-    "channel_type":     "CS1",
-    "channel_model":    "rayleigh_multipath",                 # "awgn" / "rayleigh_single" / "rayleigh_multipath"
+    "channel_type":     "MCS1",
+    "channel_model":    "awgn",                 # "awgn" / "rayleigh_single" / "rayleigh_multipath"
     "channel_profile":  "TU",                   # TU / RA / HT
     "estimator_method": "training",             # "analytical" / "training"/ "composite_derot"
-    "x_axis_metric":    "dbm",                  # "dbm" / "snr_db" / "ebn0_db"
-    "file_name":        "raytest",
+    "x_axis_metric":    "dbm",                  # "dbm" / "snr_db" / "ebn0_db" / "ci"
+    "file_name":        "TEST2",
     
-    "CCI_enabled":      True,
-    "CCI_power_dbm":    -88.0,
+    "CCI_enabled":      False,
+    "CCI_power_dbm":    -100.0,
     "CCI_algorithm":    "SIC", 
+    
+    "parallel_enabled": False,
+    "num_workers": 6
 }
 
 block_params = {
@@ -19,29 +22,29 @@ block_params = {
     "interleaver":    {"is_working": True},
     "modulation":     {"is_working": True},
     "channel":        {"is_working": True},
-    "matched_filter": {"is_working": False},
+    "matched_filter": {"is_working": True},
     "equalizer":      {"is_working": False},
 }
 
 BER = {
-    "prx_dbm_init": -116.0,
-    "prx_dbm_init_step": 1.0,
-    "prx_dbm_min_step": 1.0,
-    "prx_dbm_max_step": 1.0,
-    "prx_dbm_max": -103.0,
+    "prx_dbm_init": -120.0,
+    "prx_dbm_init_step": 2.0,
+    "prx_dbm_min_step": 2.0,
+    "prx_dbm_max_step": 2.0,
+    "prx_dbm_max": -90.0,
 
-    "min_BER": 1e-3,
+    "min_BER": 1e-4,
     "min_FER": 1,
     
-    "min_NumErBits": 50,
-    "min_NumErFrames": 500,
+    "min_NumErBits": 300,
+    "min_NumErFrames": 200,
     "min_NumTrFrames": 1000,
     
     "max_NumTrBits": np.inf,
-    "max_NumTrFrames": 2000,
+    "max_NumTrFrames": 1100,
     
-    "max_BERRate": 5,
-    "min_BERRate": 2,
+    "max_BERRate": 3,
+    "min_BERRate": 1,
     "log_language": "Russian",
     
     "stop_by_min_BER": True

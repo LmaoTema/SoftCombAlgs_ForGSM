@@ -9,7 +9,7 @@ from transmitter.modulator import Modulation
 from receiver.detector.det_manager import Detector
 from channel.channel_manager import ChannelBlock
 
-# from receiver.estimator import ChannelEstimate
+from core.parallel_manager import ParallelSimulationManager
 from receiver.new_estimator import ChannelEstimate
 from receiver.matched_filter import MatchedFilter
 from receiver.equalizer.equalizer_manager import Equalizer
@@ -72,6 +72,14 @@ def main():
 
     mode_cfg = mode_params[channel_type]
     frame_bits = mode_cfg["frame_bits"]
+    
+    parallel_enabled = (bool(simulation_params.get("parallel_enabled", False))
+    and processing_mode == "none")
+    
+    if simulation_params.get("parallel_enabled", False) and processing_mode != "none":
+        print("Multiprocessing пока реализован только для processing_mode = 'none'." "Используется последовательный режим.")
+    
+    pipeline = None if parallel_enabled else build_pipeline(processing_mode, channel_type, mode_cfg)
         
     pipeline = build_pipeline(processing_mode, channel_type, mode_cfg)
 
@@ -85,32 +93,52 @@ def main():
 
     np.random.seed(239) # начальный сброс всех генераторов случайных чисел
     
-    while not ber_ruler.isStop:
-        
-        np.random.seed(239) # сброс в одно и то же состояние перед каждой новой точкой
-        
-        x_value = ber_ruler.current_x   
+    if parallel_enabled:
 
-        pipeline.prepare_point(x_value, ber_ruler)
+        with ParallelSimulationManager(channel_type = channel_type, axis_metric = axis_metric, ber_config = BER,
+            num_workers = simulation_params.get("num_workers", 6), random_seed = simulation_params.get("random_seed", 239)) as parallel_manager:
 
-        while not ber_ruler.is_point_finished():
+            point_index = 0
 
-            bits = np.random.randint(0, 2, frame_bits)
+            while not ber_ruler.isStop:
 
-            result = pipeline.process(bits)
+                x_value = ber_ruler.current_x
 
-            pipeline.update_stats(ber_ruler, ber_ruler_uncoded, result, bits)
+                parallel_manager.run_point(
+                    x_value = x_value, ber_ruler = ber_ruler, ber_ruler_uncoded = ber_ruler_uncoded,
+                    frame_bits = frame_bits, point_index = point_index)
 
-        ber_ruler.finalize_point()
-        if ber_ruler_uncoded is not None:
-            ber_ruler_uncoded.finalize_point()
+                ber_ruler.finalize_point()
+                ber_ruler_uncoded.finalize_point()
+
+                point_index += 1
+    else:
+
+        while not ber_ruler.isStop:
+
+            np.random.seed(239)
+
+            x_value = ber_ruler.current_x
+
+            pipeline.prepare_point(x_value, ber_ruler)
+
+            while not ber_ruler.is_point_finished():
+
+                bits = np.random.randint(0, 2, frame_bits)
+
+                result = pipeline.process(bits)
+
+                pipeline.update_stats(ber_ruler, ber_ruler_uncoded, result, bits)
+
+            ber_ruler.finalize_point()
+
+            if ber_ruler_uncoded is not None:
+                ber_ruler_uncoded.finalize_point()
 
     res_coded = ber_ruler.get_results()
     res_uncoded = ber_ruler_uncoded.get_results()
-    
-    # передаём результирующие параметры для сохранения
+
     save_ber_results(res_coded, res_uncoded, simulation_params)
-    # plot_ber(res_coded["x"], res_coded["results"], uncoded_results=res_uncoded["results"], channel_type=channel_type, axis_metric=axis_metric,)
 
     return (res_coded["x"], res_coded["results"], res_uncoded["results"])
 
